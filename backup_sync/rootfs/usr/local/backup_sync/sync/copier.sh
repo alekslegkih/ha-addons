@@ -14,6 +14,9 @@ set -a
 source "$RUNTIME_ENV"
 set +a
 
+SPACE_RETRY_DELAY=30
+SPACE_WARNED=0
+
 emit() {
     python3 "${APP_DIR}/ha/emit_cli.py" "$@" || true
 }
@@ -30,29 +33,122 @@ human_size() {
     numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1"
 }
 
-queue_pop() {
+queue_peek() {
+    local line
     [ -s "${QUEUE_FILE}" ] || return 1
 
     IFS= read -r line < "${QUEUE_FILE}" || return 1
-    sed -i '1d' "${QUEUE_FILE}"
 
-    echo "${line}"
+    printf '%s\n' "${line}"
+}
+
+queue_drop_first() {
+    [ -s "${QUEUE_FILE}" ] || return 0
+
+    sed -i '1d' "${QUEUE_FILE}"
+}
+
+query_backup_job() {
+    local slug="$1"
+
+    python3 - "$slug" <<'PY'
+import json
+import os
+import sys
+import urllib.request
+
+slug = sys.argv[1]
+token = os.environ.get("SUPERVISOR_TOKEN", "")
+if not token:
+    print("error|SUPERVISOR_TOKEN is not set")
+    sys.exit(0)
+
+request = urllib.request.Request(
+    "http://supervisor/jobs/info",
+    headers={"Authorization": "Bearer " + token},
+)
+
+try:
+    with urllib.request.urlopen(request, timeout=5) as response:
+        data = json.load(response)
+except Exception as exc:
+    detail = str(exc).replace("\n", " ")
+    print("error|" + detail)
+    sys.exit(0)
+
+backup_jobs = ("backup_manager_full_backup", "backup_manager_partial_backup")
+
+
+def walk(jobs):
+    for job in jobs:
+        if not isinstance(job, dict):
+            continue
+        yield job
+        yield from walk(job.get("child_jobs") or [])
+
+
+match = None
+for job in walk(data.get("jobs") or []):
+    if job.get("name") in backup_jobs and job.get("reference") == slug:
+        match = job
+        break
+
+if match is None:
+    print("notfound|")
+elif not match.get("done"):
+    print("pending|")
+elif match.get("errors"):
+    errors = match.get("errors") or []
+    message = ""
+    if errors and isinstance(errors[0], dict):
+        message = str(errors[0].get("message", ""))
+    print("failed|" + message.replace("\n", " "))
+else:
+    print("success|")
+PY
 }
 
 wait_stable() {
-    local f="$1"
-    local s1 s2 stable=0
+    local name="$1"
+    local slug
+    local line status detail
+    local interval=10
+    local last_api_error="__none__"
+    local notfound_logged=0
 
-    while [ $stable -lt 3 ]; do
-        s1=$(stat -c %s "$f" 2>/dev/null || echo 0)
-        sleep 2
-        s2=$(stat -c %s "$f" 2>/dev/null || echo 0)
+    slug="${name%.tar.gz}"
+    slug="${slug%.tar}"
 
-        if [ "$s1" -eq "$s2" ]; then
-            stable=$((stable + 1))
+    while true; do
+        line="$(query_backup_job "${slug}")"
+
+        if [ -z "${line}" ]; then
+            status="error"
+            detail="empty response from job query"
         else
-            stable=0
+            status="${line%%|*}"
+            detail="${line#*|}"
         fi
+
+        case "${status}" in
+            success)
+                return 0
+                ;;
+            failed)
+                bashio::log.red "  ✗ Backup job for ${name} finished with errors: ${detail}"
+                return 1
+                ;;
+            pending)
+                ;;
+            *)
+                if [ "${detail}" != "${last_api_error}" ]; then
+                    bashio::log.red "  ✗ Cannot query backup job API: ${detail}"
+                    last_api_error="${detail}"
+                fi
+                ;;
+        esac
+
+        sleep "${interval}"
     done
 }
 
@@ -66,6 +162,7 @@ cleanup_old() {
         old=$(ls -1t "${TARGET_PATH}"/*.tar* | tail -n 1)
         bashio::log.yellow " • Removing old backup: $(basename "$old")"
         rm -f "$old"
+        emit copy_service "{\"reason\":\"backup_deleted\",\"filename\":\"$(basename "$old")\"}"
         count=$((count - 1))
     done
 }
@@ -73,13 +170,18 @@ cleanup_old() {
 check_free_space() {
     local size="$1"
     local path="$2"
+    local suppress="${3:-0}"
 
     local free
     free=$(df -B1 "$path" | awk 'NR==2 {print $4}')
 
     if [ "$free" -lt "$size" ]; then
         bashio::log.red "  ✗ Not enough space: $(human_size "$free") free, need $(human_size "$size")"
-        emit storage_failed "{\"reason\":\"device_error\",\"error\":\"no_space\",\"available\":${free},\"required\":${size}}"
+
+        if [ "${suppress}" -eq 0 ]; then
+            emit storage_failed "{\"reason\":\"device_error\",\"error\":\"no_space\",\"available\":${free},\"required\":${size}}"
+        fi
+
         return 1
     fi
 
@@ -92,7 +194,7 @@ copy_one() {
     local name tmp size size_mb
     local wait_start wait_end wait_sec
     local copy_start copy_end copy_sec speed
-    local COPY_TIMEOUT
+    local COPY_TIMEOUT mount_path
 
     name="$(basename "$src")"
     tmp="${TARGET_PATH}/.${name}.tmp"
@@ -101,13 +203,19 @@ copy_one() {
     bashio::log "Backup file: ${name}"
 
     # -------------------------
-    # stabilization phase
+    # backup job completion
     # -------------------------
 
-    bashio::log "  • Waiting for file stabilization..."
+    bashio::log "  • Waiting for backup job to finish..."
 
     wait_start=$(now)
-    wait_stable "$src"
+    if ! wait_stable "$name"; then
+        wait_end=$(now)
+        wait_sec=$((wait_end - wait_start))
+        bashio::log.red "  ✗ Backup job did not finish successfully (${wait_sec}s) — skipping copy"
+        emit copy_service "{\"reason\":\"copy_failed\",\"filename\":\"${name}\"}"
+        return 1
+    fi
     wait_end=$(now)
 
     wait_sec=$((wait_end - wait_start))
@@ -115,12 +223,15 @@ copy_one() {
     size=$(stat -c %s "$src" 2>/dev/null || echo 0)
     size_mb=$((size / 1048576))
 
-    check_free_space "$size" "$TARGET_PATH" || {
-    bashio::log.yellow "  ⏭ Skipping copy due to insufficient space"
-    echo 0
-}
+    if ! check_free_space "$size" "$TARGET_PATH" "${SPACE_WARNED}"; then
+        SPACE_WARNED=1
+        bashio::log.yellow "  ⏭ Skipping copy due to insufficient space (will retry)"
+        return 2
+    fi
 
-    bashio::log "  • File stabilized (${wait_sec}s)"
+    SPACE_WARNED=0
+
+    bashio::log "  • Backup job finished (${wait_sec}s)"
     emit copy_service "{\"reason\":\"copy_started\",\"filename\":\"${name}\",\"size_bytes\":${size}}"
 
     # -------------------------
@@ -138,8 +249,10 @@ copy_one() {
     bashio::log.red "  ✗ Copy failed or stalled"
     rm -f "$tmp"
 
-        if ! mountpoint -q "${TARGET_PATH}"; then
-            bashio::log.red "  ✗ Target storage not mounted"
+        mount_path="$(dirname "${TARGET_PATH}")"
+
+        if ! mountpoint -q "${mount_path}"; then
+            bashio::log.red "  ✗ Target storage not mounted (${mount_path})"
             emit storage_failed "{\"reason\":\"device_error\",\"error\":\"Target device disconnected\"}"
             exit 1
         fi
@@ -148,7 +261,12 @@ copy_one() {
         return 1
     fi
 
-    mv "$tmp" "${TARGET_PATH}/${name}"
+    if ! mv "$tmp" "${TARGET_PATH}/${name}"; then
+        bashio::log.red "  ✗ Failed to finalize backup: unable to move temporary file into place"
+        rm -f "$tmp"
+        emit copy_service "{\"reason\":\"copy_failed\",\"filename\":\"${name}\"}"
+        return 1
+    fi
 
     copy_end=$(now)
     copy_sec=$((copy_end - copy_start))
@@ -169,12 +287,31 @@ copy_one() {
 # ---------------------------------------------------------
 
 while true; do
-    file=$(queue_pop || true)
+    file=$(queue_peek || true)
 
     if [ -z "${file:-}" ]; then
+        if [ -s "${QUEUE_FILE}" ]; then
+            queue_drop_first
+            continue
+        fi
+
         sleep 5
         continue
     fi
 
     copy_one "$file"
+    rc=$?
+
+    case "${rc}" in
+        0)
+            queue_drop_first
+            ;;
+        2)
+            bashio::log.yellow "  ⏸ Insufficient free space — retrying in ${SPACE_RETRY_DELAY}s"
+            sleep "${SPACE_RETRY_DELAY}"
+            ;;
+        *)
+            queue_drop_first
+            ;;
+    esac
 done

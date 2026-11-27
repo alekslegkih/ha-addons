@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>DLNA File Manager</title>
+<title>Backup Manager</title>
 
 <style>
 /* =========================================================
@@ -915,6 +915,15 @@ const fileCountEl = document.getElementById("fileCount");
 
 const ICONS = {
 
+back: `<svg width="18" height="18" viewBox="0 0 24 24"
+fill="none" stroke="currentColor"
+stroke-width="2.2" stroke-linecap="round"
+stroke-linejoin="round"
+style="vertical-align:middle; margin-right:6px;">
+<path d="M9 7l-5 5 5 5"/>
+<path d="M4 12h10a5 5 0 0 1 0 10"/>
+</svg>`,
+
 move: `<svg width="18" height="18" viewBox="0 0 24 24"
 fill="none" stroke="currentColor"
 stroke-width="2.2" stroke-linecap="round"
@@ -991,38 +1000,124 @@ function post(url, data) {
     FILE LIST RENDERING
 ========================================================= */
 
+function createIcon(name) {
+    const template = document.createElement("template");
+    template.innerHTML = ICONS[name];
+    return template.content.firstElementChild;
+}
+
+function createActionButton(className, title, fullPath, iconName) {
+
+    const link = document.createElement("a");
+    link.className = className;
+    link.href = "#";
+    link.title = title;
+    link.dataset.path = fullPath;
+    link.appendChild(createIcon(iconName));
+
+    return link;
+}
+
 function getActionButtons(fullPath, isFile) {
 
-const downloadButton = isFile ? `
-<a class="download"
-title="Save"
-href="download/${encodePath(fullPath)}">
-${ICONS.download}
-</a>` : "";
+    const fragment = document.createDocumentFragment();
 
-return `
+    if (isFile) {
+        const downloadButton = document.createElement("a");
+        downloadButton.className = "download";
+        downloadButton.title = "Save";
+        downloadButton.href = "download/" + encodePath(fullPath);
+        downloadButton.appendChild(createIcon("download"));
+        fragment.appendChild(downloadButton);
+    }
 
-${downloadButton}
+    fragment.appendChild(
+        createActionButton("move", "Move", fullPath, "move")
+    );
+    fragment.appendChild(
+        createActionButton("rename", "Rename", fullPath, "rename")
+    );
+    fragment.appendChild(
+        createActionButton("delete", "Delete", fullPath, "delete")
+    );
 
-<a class="move"
-title="Move"
-data-path="${fullPath}">
-${ICONS.move}
-</a>
+    return fragment;
+}
 
-<a class="rename"
-title="Rename"
-data-path="${fullPath}">
-${ICONS.rename}
-</a>
+function createBackRow(parentPath) {
 
-<a class="delete"
-title="Delete"
-data-path="${fullPath}">
-${ICONS.delete}
-</a>
+    const tr = document.createElement("tr");
+    tr.className = "back-row";
 
-`;
+    const nameCell = document.createElement("td");
+    const link = document.createElement("a");
+    link.className = "name";
+    link.dataset.path = parentPath;
+    link.appendChild(createIcon("back"));
+    link.appendChild(document.createTextNode(".."));
+
+    nameCell.appendChild(link);
+
+    tr.appendChild(nameCell);
+    tr.appendChild(document.createElement("td"));
+    tr.appendChild(document.createElement("td"));
+
+    return tr;
+}
+
+function createFolderRow(folder, fullPath) {
+
+    const tr = document.createElement("tr");
+
+    const nameCell = document.createElement("td");
+
+    const icon = document.createElement("span");
+    icon.className = "folder-icon";
+    icon.textContent = "📁";
+    nameCell.appendChild(icon);
+
+    const link = document.createElement("a");
+    link.className = "name";
+    link.dataset.path = fullPath;
+    link.textContent = folder;
+    nameCell.appendChild(link);
+
+    const sizeCell = document.createElement("td");
+    sizeCell.textContent = "-";
+
+    const actionsCell = document.createElement("td");
+    actionsCell.appendChild(getActionButtons(fullPath, false));
+
+    tr.appendChild(nameCell);
+    tr.appendChild(sizeCell);
+    tr.appendChild(actionsCell);
+
+    return tr;
+}
+
+function createFileRow(file, fullPath) {
+
+    const tr = document.createElement("tr");
+
+    const nameCell = document.createElement("td");
+
+    const icon = document.createElement("span");
+    icon.className = "file-icon";
+    icon.textContent = "📄";
+    nameCell.appendChild(icon);
+    nameCell.appendChild(document.createTextNode(file.name));
+
+    const sizeCell = document.createElement("td");
+    sizeCell.textContent = file.size;
+
+    const actionsCell = document.createElement("td");
+    actionsCell.appendChild(getActionButtons(fullPath, true));
+
+    tr.appendChild(nameCell);
+    tr.appendChild(sizeCell);
+    tr.appendChild(actionsCell);
+
+    return tr;
 }
 
 
@@ -1041,30 +1136,10 @@ function refreshFileList() {
             const table = fileListTable;
             const tbody = table.querySelector("tbody");
 
-            let html = "";
+            tbody.textContent = "";
 
             if (data.parent !== null) {
-                html += `
-                    <tr class="back-row">
-                        <td>
-                            <a class="name" data-path="${data.parent}">
-                                <svg width="18" height="18" viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2.2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    style="vertical-align:middle; margin-right:6px;">
-                                    <path d="M9 7l-5 5 5 5"/>
-                                    <path d="M4 12h10a5 5 0 0 1 0 10"/>
-                                </svg>
-                                ..
-                            </a>
-                        </td>
-                        <td></td>
-                        <td></td>
-                    </tr>
-                `;
+                tbody.appendChild(createBackRow(data.parent));
             }
 
             data.folders.forEach(folder => {
@@ -1072,21 +1147,7 @@ function refreshFileList() {
                 const fullPath =
                     buildPath(currentPath, folder);
 
-                html += `
-                    <tr>
-                        <td>
-                            <span class="folder-icon">📁</span>
-                            <a class="name"
-                                data-path="${fullPath}">
-                                ${folder}
-                            </a>
-                        </td>
-                        <td>-</td>
-                        <td>
-                            ${getActionButtons(fullPath, false)}
-                        </td>
-                    </tr>
-                `;
+                tbody.appendChild(createFolderRow(folder, fullPath));
             });
 
             data.files.forEach(file => {
@@ -1094,21 +1155,8 @@ function refreshFileList() {
                 const fullPath =
                     buildPath(currentPath, file.name);
 
-                html += `
-                    <tr>
-                        <td>
-                            <span class="file-icon">📄</span>
-                            ${file.name}
-                        </td>
-                        <td>${file.size}</td>
-                        <td>
-                            ${getActionButtons(fullPath, true)}
-                        </td>
-                    </tr>
-                `;
+                tbody.appendChild(createFileRow(file, fullPath));
             });
-
-        tbody.innerHTML = html;
 
         })
         .catch(err => {

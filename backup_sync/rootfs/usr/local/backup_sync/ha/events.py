@@ -54,7 +54,7 @@ def _post(event_type: str, payload: dict) -> None:
     )
 
     with urllib.request.urlopen(req, timeout=TIMEOUT):
-        _logger.debug("Event POST successful")
+        pass
 
 
 # ------------------------------------------------------------------
@@ -79,6 +79,10 @@ def emit(name: str, data: dict | None = None) -> None:
         event_type = _build_event_name(name)
         _post(event_type, data or {})
 
+    except urllib.error.HTTPError as exc:
+        _logger.warning(
+            f"Event '{name}' send failed: HTTP {exc.code} {exc.reason}"
+        )
+
     except Exception as exc:
-        # Do not crash the daemon, only log debug
-        _logger.debug(f"Event send failed: {exc}")
+        _logger.warning(f"Event '{name}' send failed: {exc}")
