@@ -24,10 +24,7 @@ _session_id = None
 # Инициализация
 # ------------------------------------------------------------------------------
 def init(config):
-    # Инициализация клиента Transmission.
-    # - сохраняет URL
-    # - сохраняет auth (или None)
-    # - создаёт requests.Session
+    # Инициализация клиента Transmission и проверка доступности RPC.
 
     global _session, _url, _auth, _session_id
 
@@ -39,16 +36,34 @@ def init(config):
     _auth = tuple(auth) if auth else None
 
     _session = requests.Session()
-
     _session_id = None
 
     logger.log(f"Transmission client initialized: {_url}")
+
+    # Проверяем доступность Transmission через RPC.
+    try:
+        response = _rpc_call({
+            "method": "session-get"
+        })
+
+        if response.get("result") != "success":
+            raise RuntimeError(
+                f"Unexpected Transmission RPC response: {response}"
+            )
+
+        logger.log("Transmission connection verified")
+
+    except Exception as e:
+        logger.red(f"Transmission initialization failed: {e}")
+        raise RuntimeError(
+            f"Transmission is unavailable: {e}"
+        ) from e
 
 
 # ------------------------------------------------------------------------------
 # Cлужба внутренних запросов
 # ------------------------------------------------------------------------------
-def _rpc_call(payload, timeout=10):
+def _rpc_call(payload, timeout=30):
     # Выполняет RPC запрос к Transmission.
 
     global _session_id
@@ -88,7 +103,7 @@ def list_full():
     payload = {
         "method": "torrent-get",
         "arguments": {
-            "fields": ["hashString", "name", "status"]
+            "fields": ["hashString", "name", "status", "labels"]
         }
     }
 
@@ -96,11 +111,75 @@ def list_full():
 
     return data.get("arguments", {}).get("torrents", [])
 
+# ------------------------------------------------------------------------------
+# Назначение и проверка метки Jellyfin
+# ------------------------------------------------------------------------------
+def _set_label(torrent_hash, label):
+    # Назначает метку торренту и проверяет результат через torrent-get.
+
+    if not torrent_hash or not label:
+        logger.red("Cannot set Transmission label: hash or label is empty")
+        return False
+
+    logger.log(
+        f"Setting Transmission label: hash={torrent_hash}, label={label}"
+    )
+
+    payload = {
+        "method": "torrent-set",
+        "arguments": {
+            "ids": [torrent_hash],
+            "labels": [label]
+        }
+    }
+
+    try:
+        # Отправляем отдельный RPC-запрос на назначение метки.
+        response = _rpc_call(payload)
+
+        logger.log(
+            f"Transmission label RPC response: "
+            f"{response.get('result', 'no result field')}"
+        )
+
+        # Повторно запрашиваем список торрентов вместе с метками.
+        torrents = list_full()
+
+        for torrent in torrents:
+            current_hash = torrent.get("hashString", "")
+
+            if current_hash.lower() != torrent_hash.lower():
+                continue
+
+            current_labels = torrent.get("labels", [])
+
+            logger.log(
+                f"Transmission labels after update: {current_labels}"
+            )
+
+            if label in current_labels:
+                logger.log(f"Transmission label confirmed: {label}")
+                return True
+
+            logger.red(
+                f"Transmission label verification failed: "
+                f"expected={label}, actual={current_labels}"
+            )
+            return False
+
+        logger.red(
+            f"Torrent not found during label verification: {torrent_hash}"
+        )
+        return False
+
+    except Exception as e:
+        logger.red(f"Transmission label assignment failed: {e}")
+        return False
 
 # ------------------------------------------------------------------------------
 # Публичный API: ДОбавляем torrent / magnet ссылку
 # ------------------------------------------------------------------------------
-def add(magnet=None, torrent_bytes=None, max_retries=2):
+def add(magnet=None, torrent_bytes=None, max_retries=2, label=None):
     # Добавляет torrent или magnet в Transmission.
     # Возвращает:
     # - success
@@ -118,22 +197,21 @@ def add(magnet=None, torrent_bytes=None, max_retries=2):
         if m:
             torrent_hash = m.group(1).lower()
 
-    # Собираем payload
+    # Собираем payload для Transmission RPC.
     def build_payload():
+        arguments = {}
+
         if magnet:
-            return {
-                "method": "torrent-add",
-                "arguments": {
-                    "filename": magnet
-                }
-            }
+            arguments["filename"] = magnet
         else:
-            return {
-                "method": "torrent-add",
-                "arguments": {
-                    "metainfo": base64.b64encode(torrent_bytes).decode()
-                }
-            }
+            arguments["metainfo"] = base64.b64encode(
+                torrent_bytes
+            ).decode()
+
+        return {
+            "method": "torrent-add",
+            "arguments": arguments
+        }
 
     # Основной цикл retry
     for attempt in range(max_retries + 1):
@@ -163,31 +241,55 @@ def add(magnet=None, torrent_bytes=None, max_retries=2):
 
             torrent_name = torrent_info.get("name", "unknown")
 
-            # Проверяем: реально ли добавился
+            # ------------------------------------------------------------------
+            # Проверяем добавление и назначаем метку Jellyfin
+            # ------------------------------------------------------------------
+
             time.sleep(1)
 
             torrents = list_full()
 
-            if torrent_hash:
-                # проверка по hash (магнет)
-                for t in torrents:
-                    if t["hashString"].lower() == torrent_hash:
-                        if status == "success":
-                            logger.log(f"Added: {torrent_name}")
-                        elif status == "duplicate":
-                            logger.yellow(f"Already exists: {torrent_name}")
-                        return status
-            else:
-                # для torrent файла
-                if torrents:
-                    if status == "success":
-                        logger.log(f"Added: {torrent_name}")
-                    elif status == "duplicate":
-                        logger.yellow(f"Already exists: {torrent_name}")
-                    return status
+            # Получаем hash из ответа Transmission.
+            actual_hash = (
+                torrent_info.get("hashString")
+                or torrent_info.get("hash_string")
+                or torrent_hash
+            )
 
-            # если не нашли — retry
-            logger.yellow("Torrent not found after add, retrying...")
+            if not actual_hash:
+                logger.red("Cannot verify torrent: hash is missing")
+                return "error"
+
+            # Ищем именно добавленный торрент.
+            found_torrent = None
+
+            for torrent in torrents:
+                current_hash = (
+                    torrent.get("hashString")
+                    or torrent.get("hash_string")
+                    or ""
+                )
+
+                if current_hash.lower() == actual_hash.lower():
+                    found_torrent = torrent
+                    break
+
+            if not found_torrent:
+                logger.yellow(
+                    f"Torrent not found after add: {actual_hash}"
+                )
+                continue
+
+            if status == "success":
+                logger.log(f"Added: {torrent_name}")
+            elif status == "duplicate":
+                logger.yellow(f"Already exists: {torrent_name}")
+
+            # Назначаем метку выбранной медиатеки.
+            if label:
+                _set_label(actual_hash, label)
+
+            return status
 
         except Exception as e:
             if attempt == max_retries:

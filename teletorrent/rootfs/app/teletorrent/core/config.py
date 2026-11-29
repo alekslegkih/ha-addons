@@ -120,30 +120,51 @@ def build_transmission(cfg):
 
     host = tcfg.get("host")
     if not host:
-        fail("transmission: 'host' is required")
+        logger.red("Transmission is not configured: host is missing")
+        raise SystemExit(1)
 
     port = tcfg.get("port", 9091)
 
-    # сразу формируем конечный URL
+    # Формируем конечный URL
     url = f"http://{host}:{port}/transmission/rpc"
 
     username = tcfg.get("username")
     password = tcfg.get("password")
 
-    # если нет авторизации — просто None
+    # Если нет авторизации — просто None
     auth = None
     if username and password:
         auth = [username, password]
 
-    # дефолтная папка для fallback
-    watch_folder = tcfg.get("watch_folder", "/share/watch")
-
     return {
         "url": url,
-        "auth": auth,
-        "watch_folder": watch_folder
+        "auth": auth
     }
 
+# ------------------------------------------------------------------------------
+# Нормализуем: Jellyfin
+# ------------------------------------------------------------------------------
+
+def build_jellyfin(cfg):
+    # Подготавливаем конфиг для Jellyfin.
+
+    jcfg = cfg.get("jellyfin", {})
+
+    enabled = jcfg.get("enabled", True)
+    host = jcfg.get("host")
+    port = jcfg.get("port", 8096)
+    api_key = jcfg.get("api_key")
+
+    # Если Jellyfin выключен — подключение не настраиваем.
+    url = None
+    if enabled and host:
+        url = f"http://{host}:{port}"
+
+    return {
+        "enabled": enabled,
+        "url": url,
+        "api_key": api_key
+    }
 
 # ------------------------------------------------------------------------------
 # Нормализуем: Proxy
@@ -220,11 +241,13 @@ def main():
     # ------------------------------------------------------------------
     telegram = build_telegram(cfg)
     transmission = build_transmission(cfg)
+    jellyfin = build_jellyfin(cfg)
     proxy = build_proxy(cfg)
 
     runtime_cfg = {
         "telegram": telegram,
         "transmission": transmission,
+        "jellyfin": jellyfin,
         "proxy": proxy
     }
 

@@ -1,0 +1,1 @@
+/usr/bin/with-contenv bashio /etc/s6-overlay/user-bundles.d/00-init-teletorrent/run

@@ -1,88 +1,135 @@
 # TeleTorrent
 
-[Русская версия](https://github.com/alekslegkih/ha-addons/blob/main/teletorrent/README_RU.md)
+[English version](https://github.com/alekslegkih/ha-addons/blob/main/teletorrent/README_EN.md)
 
-An add-on for **Home Assistant** that allows sending `.torrent` files and magnet links from Telegram directly to Transmission.
+Аддон для **Home Assistant**, позволяющий отправлять `.torrent` файлы и magnet-ссылки из Telegram напрямую в
+Transmission.
 
-Runs in the background and automatically processes incoming messages from authorized users.
+Работает в фоновом режиме и автоматически обрабатывает входящие сообщения от разрешённых пользователей.
 
-## Features
+## Возможности
 
-- Add `.torrent` files via Telegram
-- Access control based on allowed users
-- Proxy support (socks / http)
-- Integration with Home Assistant via events
-- Automatic saving of `.torrent` files to a watch folder
-- Magnet link support
+- Добавление `.torrent` файлов через Telegram
+- Добавление magnet-ссылок через Telegram
+- Ограничение доступа по списку разрешённых пользователей
+- Поддержка прокси (`socks` / `http`) для подключения к Telegram
+- Прямая передача `.torrent` файлов и magnet-ссылок в Transmission через RPC
+- Опциональная интеграция с Jellyfin для выбора медиатеки перед добавлением торрента
+- Назначение торренту метки Transmission на основе `ItemId` выбранной медиатеки Jellyfin
+- Работа без Jellyfin: при отключённой интеграции торренты отправляются напрямую в Transmission без метки
+- Интеграция с Home Assistant через события
 
-## How it works
+## Как это работает
 
-- The bot receives messages from Telegram
-- Verifies the user
-- Processes:
-  - `.torrent` → saves to folder
-  - `magnet` → sends to Transmission
-- Sends a response back to the user in Telegram
-- Generates an event in Home Assistant
+- Бот получает сообщения из Telegram и проверяет, разрешён ли отправитель.
+- Если Jellyfin отключён:
+  - `.torrent` файл или magnet-ссылка сразу передаётся в Transmission.
+  - Метка Jellyfin не назначается.
+- Если Jellyfin включён:
+  - Бот запрашивает актуальный список медиатек Jellyfin.
+  - Показывает пользователю кнопки выбора медиатеки.
+  - После выбора передаёт торрент в Transmission и назначает ему метку вида `jf_<ItemId>`.
+- После обработки бот отправляет пользователю уведомление в Telegram.
+- TeleTorrent генерирует событие в Home Assistant с результатом обработки и данными о выбранной медиатеке, если она
+  использовалась.
 
-## Configuration
+TeleTorrent не отслеживает дальнейшую загрузку торрента и не управляет ею. После успешной передачи торрента
+дальнейшую работу выполняет Transmission.
+
+## Настройки
 
 ### Telegram
 
-- **token** — Telegram bot token (@BotFather)
-- **user_ids** — list of allowed users  
-  - **user_name** — friendly name  
-  - **user_id** — Telegram user ID  
+- **token** — токен Telegram-бота (@BotFather).
+- **user_ids** — список разрешённых пользователей:
+  - **user_name** — имя пользователя для отображения в уведомлениях.
+  - **user_id** — Telegram ID пользователя.
 
-### Proxy (optional)
+### Proxy (опционально)
 
-Used when Telegram is not directly accessible.
+Используется, если Telegram недоступен напрямую.
 
-- **enabled** — enable proxy  
-- **type** — proxy type (`socks` or `http`)  
-- **host** — proxy address  
-- **port** — proxy port  
-- **username / password** — authentication credentials (if required)  
+- **enabled** — включить прокси.
+- **type** — тип прокси (`socks` или `http`).
+- **host** — адрес прокси.
+- **port** — порт прокси.
+- **username / password** — данные для авторизации, если она требуется.
 
 ### Transmission
 
-- **host** — IP address or service name of Transmission  
-- **port** — RPC port (default: `9091`)  
-- **username / password** — if authentication is enabled  
-- **watch_folder** — folder for `.torrent` files (default: `/share/watch`)  
+Transmission обязателен для работы аддона.
 
-## Common issues
+- **host** — IP-адрес или имя сервиса Transmission.
+- **port** — порт RPC (по умолчанию `9091`).
+- **username / password** — учётные данные, если в Transmission включена авторизация.
 
-### Telegram not working
+При запуске TeleTorrent проверяет доступность Transmission через RPC. Если соединение или авторизация не проходят,
+запуск аддона прекращается.
 
-- Make sure the bot token is correct
-- Check if Telegram is accessible from your network
-- If using a proxy — verify its configuration
+### Jellyfin (опционально)
 
----
+- **enabled** — включает или отключает интеграцию с Jellyfin.
+- **host** — IP-адрес или имя сервиса Jellyfin.
+- **port** — порт Jellyfin (по умолчанию `8096`).
+- **api_key** — API-ключ Jellyfin.
 
-### No response to messages
+Если `enabled: false`, TeleTorrent работает без Jellyfin и отправляет торренты напрямую в Transmission.
 
-- Check that your `user_id` is included in `user_ids`
-- Make sure the bot is not blocked and can receive messages
+Если `enabled: true`, при запуске TeleTorrent проверяет доступность Jellyfin API. В этом режиме должны быть указаны
+корректные `host` и `api_key`. Если Jellyfin недоступен или проверка API не проходит, запуск аддона прекращается.
 
----
+## Частые проблемы
 
-### Torrent or magnet not added
+### Telegram не работает
 
-- Check connection to Transmission
-- Verify settings (`host`, `port`)
-- Make sure the RPC endpoint is accessible
-- Check authentication (if enabled)
+- Убедитесь, что токен бота корректный.
+- Проверьте, доступен ли Telegram из сети.
+- Если используется прокси — проверьте его настройки.
 
----
+### Нет реакции на сообщения
 
-### Proxy error
+- Проверьте, что ваш `user_id` добавлен в `user_ids`.
+- Убедитесь, что бот получает сообщения и не заблокирован.
+- Проверьте логи TeleTorrent на наличие ошибок при запуске и обработке сообщений.
 
-- Verify proxy type (`socks` or `http`)
-- Make sure proxy host and port are correct
-- If authentication is used, check username and password
+### Torrent или Magnet не добавляется
 
-## License
+- Убедитесь, что Transmission запущен и доступен по указанным `host` и `port`.
+- Проверьте, что RPC доступен и путь `/transmission/rpc` не блокируется.
+- Проверьте имя пользователя и пароль, если в Transmission включена авторизация.
+- Посмотрите логи TeleTorrent: в них отображаются ошибки RPC и результат добавления торрента.
 
-[![Addon License: MIT](https://img.shields.io/badge/Addon%20License-MIT-green.svg)](https://github.com/alekslegkih/ha-addons/blob/main/LICENSE)
+### TeleTorrent не запускается из-за Transmission
+
+- Transmission обязателен: TeleTorrent проверяет RPC при запуске.
+- Проверьте, что Transmission запущен, адрес и порт указаны правильно.
+- Проверьте настройки авторизации и доступность RPC.
+- После устранения проблемы перезапустите аддон.
+
+### TeleTorrent не запускается из-за Jellyfin
+
+- Если интеграция не нужна, установите `jellyfin.enabled: false`.
+- Если интеграция включена, проверьте, что Jellyfin запущен и доступен по указанным `host` и `port`.
+- Проверьте правильность `api_key`.
+- При включённом Jellyfin ошибка проверки API останавливает запуск TeleTorrent. После устранения проблемы
+  перезапустите аддон.
+
+### Jellyfin включён, но список медиатек не отображается
+
+- Убедитесь, что в Jellyfin созданы и доступны медиатеки.
+- Проверьте логи TeleTorrent на ошибки запроса `/Library/VirtualFolders`.
+- Если Jellyfin временно недоступен, TeleTorrent не отправляет торрент в Transmission без выбранной медиатеки.
+  Восстановите доступность Jellyfin и отправьте торрент повторно.
+
+### Ошибка прокси
+
+- Проверьте правильность типа прокси (`socks` или `http`).
+- Убедитесь, что указаны корректные адрес и порт прокси-сервера.
+- Если используется авторизация, проверьте имя пользователя и пароль.
+
+## Лицензия
+
+[![Addon License: MIT][addon-license-badge]][addon-license-url]
+
+[addon-license-badge]: https://img.shields.io/badge/Addon%20License-MIT-green.svg
+[addon-license-url]: https://github.com/alekslegkih/ha-addons/blob/main/LICENSE

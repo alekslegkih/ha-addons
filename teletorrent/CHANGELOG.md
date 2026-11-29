@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.1
+
+- Improve: Exit with a clear error message when Jellyfin is enabled but not configured or its API is unavailable.
+
+## v0.4.0
+
+- Change: Updated base image from Python 3.13 / Alpine 3.23 to Python 3.13 / Alpine 3.24.
+- Add: Optional Jellyfin integration with media library selection in Telegram.
+- Add: Transmission labels based on the selected Jellyfin library `ItemId` (`jf_<ItemId>`).
+- Add: Direct `.torrent` file transfer to Transmission via RPC.
+- Add: Jellyfin-disabled mode for sending torrents directly to Transmission without a label.
+- Improve: Validate Transmission RPC availability during startup.
+- Improve: Validate Jellyfin API availability during startup when the integration is enabled.
+- Change: Removed the obsolete watch-folder workflow.
+- Update: Documentation for the new workflow and configuration options.
+
 ## v0.3.7
 
 - Changed: Replaced the legacy addon_config mapping type with app_config.

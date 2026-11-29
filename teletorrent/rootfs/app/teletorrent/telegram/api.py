@@ -143,28 +143,26 @@ def _wait_user_limit(chat_id):
 # ------------------------------------------------------------------------------
 # High-level API
 # ------------------------------------------------------------------------------
-def send_message(chat_id, text, max_retries=2):
-    # Отправка сообщения в Telegram.
-    # - соблюдает rate limit (глобальный + per user)
-    # - делает retry при ошибках
-    # - логирует ошибки
-    # - логирует успех (debug)
+def send_message(chat_id, text, reply_markup=None, max_retries=2):
+    # Отправка сообщения в Telegram с необязательной клавиатурой.
 
     global _last_send_time, _user_last_send
 
+    params = {
+        "chat_id": chat_id,
+        "text": text
+    }
+
+    if reply_markup is not None:
+        params["reply_markup"] = reply_markup
+
     for attempt in range(max_retries + 1):
         try:
-            # Cоблюдаем лимиты ПЕРЕД каждой попыткой
             _wait_global_limit()
             _wait_user_limit(chat_id)
 
-            # Отправка
-            telegram_api("sendMessage", {
-                "chat_id": chat_id,
-                "text": text
-            })
+            telegram_api("sendMessage", params)
 
-            # При успехе обновляем тайминги
             now = time.time()
             _last_send_time = now
             _user_last_send[chat_id] = now
@@ -174,14 +172,15 @@ def send_message(chat_id, text, max_retries=2):
             return True
 
         except Exception as e:
-            # если это последняя попытка — логируем и выходим
             if attempt == max_retries:
                 logger.yellow(f"send_message failed after retries: {e}")
                 return False
 
-            # retry с задержкой
             delay = 0.5 * (attempt + 1)
-            logger.yellow(f"send_message error (attempt {attempt+1}): {e}, retry in {delay}s")
+            logger.yellow(
+                f"send_message error (attempt {attempt+1}): "
+                f"{e}, retry in {delay}s"
+            )
 
             time.sleep(delay)
 
@@ -212,3 +211,19 @@ def download_file(file_id, timeout=35):
     r.raise_for_status()
 
     return r.content
+
+# ------------------------------------------------------------------------------
+# Callback Query API
+# ------------------------------------------------------------------------------
+
+def answer_callback_query(callback_query_id, text=None):
+    # Подтверждает нажатие inline-кнопки Telegram.
+
+    params = {
+        "callback_query_id": callback_query_id
+    }
+
+    if text:
+        params["text"] = text
+
+    return telegram_api("answerCallbackQuery", params)

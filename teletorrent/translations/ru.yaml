@@ -84,9 +84,29 @@ configuration:
         description: >
           Пароль для доступа к Transmission.
 
-      watch_folder:
-        name: Папка для .torrent файлов
+  jellyfin:
+    name: Jellyfin
+    description: >
+      Настройки подключения к серверу Jellyfin.
+    fields:
+
+      enabled:
+        name: Включить интеграцию с Jellyfin
         description: >
-          Папка, куда будут сохраняться .torrent файлы.
-          Transmission автоматически подхватит их из этой директории.
-          По умолчанию: /share/watch
+          Включает использование интеграции с Jellyfin для получений медиабиблиотек.
+
+      host:
+        name: Хост Jellyfin
+        description: >
+          IP-адрес или имя сервиса Jellyfin.
+
+      port:
+        name: Порт
+        description: >
+          Порт сервера Jellyfin (по умолчанию: 8096).
+
+      api_key:
+        name: API-ключ
+        description: >
+          API-ключ для доступа к серверу Jellyfin и получения списка медиатек.
+

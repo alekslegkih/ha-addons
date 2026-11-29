@@ -86,9 +86,28 @@ configuration:
         description: >
           Password for Transmission authentication.
 
-      watch_folder:
-        name: Watch Folder
+  jellyfin:
+    name: Jellyfin
+    description: >
+      Settings for connecting to the Jellyfin server.
+    fields:
+
+      enabled:
+        name: Enable integration with Jellyfin
         description: >
-          Folder where .torrent files will be saved.
-          Transmission will automatically pick them up from this directory.
-          Default: /share/watch
+          Includes integration with Jellyfin to retrieve media libraries.
+
+      host:
+        name: Jellyfin Host
+        description: >
+          The IP address or hostname of the Jellyfin service.
+
+      port:
+        name: Port
+        description: >
+          The Jellyfin server port (default: 8096).
+
+      api_key:
+        name: API Key
+        description: >
+          The API key used to access the Jellyfin server and retrieve its libraries.
