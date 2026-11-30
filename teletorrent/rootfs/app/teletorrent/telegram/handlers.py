@@ -113,6 +113,11 @@ def _request_libraries(ctx, chat_id, user_id, user_name, torrent_data):
     for library in libraries:
         item_id = library.get("item_id")
         name = library.get("name")
+        collection_type = str(library.get("collection_type") or "").lower()
+
+        # Служебную медиатеку коллекций Jellyfin не предлагаем пользователю.
+        if collection_type == "boxsets":
+            continue
 
         if not item_id or not name:
             continue
@@ -303,6 +308,15 @@ def handle_callback(ctx, callback):
         return
 
     answer(callback_id, f"Выбрано: {library['name']}")
+
+    # Убираем inline-клавиатуру после успешного выбора.
+    # Ошибка удаления клавиатуры не должна мешать добавлению торрента.
+    message_id = message.get("message_id")
+    if message_id:
+        try:
+            ctx["remove_keyboard"](chat_id, message_id)
+        except Exception:
+            pass
 
     torrent_data = pending["torrent_data"]
 

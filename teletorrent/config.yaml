@@ -1,6 +1,6 @@
 name: TeleTorrent
 description: "Send torrents from Telegram to Transmission, with optional Jellyfin library selection"
-version: "0.4.1"
+version: "0.4.2"
 slug: teletorrent
 url: "https://github.com/alekslegkih/ha-addons/tree/main/teletorrent"
 

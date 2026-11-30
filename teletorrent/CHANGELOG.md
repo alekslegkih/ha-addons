@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.2
+
+- Improve: Excluded the Jellyfin "Collections" library from the Telegram library selection keyboard.
+- Improve: Automatically remove the inline keyboard after a Jellyfin media library is selected.
+
 ## v0.4.1
 
 - Improve: Exit with a clear error message when Jellyfin is enabled but not configured or its API is unavailable.

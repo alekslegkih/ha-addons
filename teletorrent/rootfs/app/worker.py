@@ -93,6 +93,8 @@ def main():
 
         # Telegram: подтверждение нажатия inline-кнопки.
         "answer_callback": api.answer_callback_query,
+        # Telegram: удаление клавиатуры после выбора медиатеки.
+        "remove_keyboard": api.remove_inline_keyboard,
     }
 
     logger.green("Worker started and waiting...")

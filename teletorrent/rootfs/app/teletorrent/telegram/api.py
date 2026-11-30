@@ -227,3 +227,27 @@ def answer_callback_query(callback_query_id, text=None):
         params["text"] = text
 
     return telegram_api("answerCallbackQuery", params)
+
+
+# ------------------------------------------------------------------------------
+# Удаление inline-клавиатуры после выбора
+# ------------------------------------------------------------------------------
+
+def remove_inline_keyboard(chat_id, message_id):
+    # Убирает кнопки выбора медиатеки, оставляя само сообщение.
+
+    try:
+        telegram_api(
+            "editMessageReplyMarkup",
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "reply_markup": {"inline_keyboard": []}
+            }
+        )
+        logger.log(f"Inline keyboard removed: chat={chat_id}, message={message_id}")
+        return True
+
+    except Exception as e:
+        logger.yellow(f"Failed to remove inline keyboard: {e}")
+        return False
