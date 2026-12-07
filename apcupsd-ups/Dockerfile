@@ -24,7 +24,7 @@ RUN apk add --no-cache \
     apcupsd \
     curl
 
-# Права на скрипты
+# Права на все скрипты
 RUN chmod +x \
     "${S6_USER_BUNDLES}/user-bundles.d/00-init/up" \
     "${S6_USER_BUNDLES}/user-bundles.d/10-apcupsd/run" \
