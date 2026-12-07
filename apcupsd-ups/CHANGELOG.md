@@ -1,8 +1,9 @@
 # Changelog
 
-## v0.2.2
+## v0.3.0
 
-- Changed: Fix Dockerfile
+- Added: Network UPS monitoring mode using apcupsd network protocol
+- Changed: Updated base image to 21.1.1
 
 ## v0.2.2
 

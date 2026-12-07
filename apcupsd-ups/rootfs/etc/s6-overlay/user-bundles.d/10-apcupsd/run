@@ -15,31 +15,59 @@ if [ ! -f "${RUNTIME_CONFIG}" ]; then
 fi
 
 # Загружаем параметры
-# Здесь появится SHUTDOWN_HOST
 # shellcheck disable=SC1090
 source "${RUNTIME_CONFIG}"
 
+# Проверяем параметры режима подключения
+if [ -z "${USE_USB:-}" ]; then
+    bashio::log.red "USE_USB is missing in runtime config"
+    exit 1
+fi
+
+if [ "${USE_USB}" != "true" ] && [ "${USE_USB}" != "false" ]; then
+    bashio::log.red "Invalid USE_USB value: ${USE_USB}"
+    exit 1
+fi
+
+if [ "${USE_USB}" = "false" ]; then
+    if [ -z "${NETWORK_HOST:-}" ] || [ -z "${NETWORK_PORT:-}" ]; then
+        bashio::log.red "Network host and port are required in network mode"
+        exit 1
+    fi
+    TARGET_DESCRIPTION="network UPS server ${NETWORK_HOST}:${NETWORK_PORT}"
+else
+    TARGET_DESCRIPTION="local USB UPS"
+fi
+
 # Logging
 bashio::log "Starting apcupsd..."
+
+if [ "${USE_USB}" = "true" ]; then
+    bashio::log "Connection mode: USB"
+else
+    bashio::log "Connection mode: Network (${NETWORK_HOST}:${NETWORK_PORT})"
+fi
 
 # Запускаем демон в фоне
 apcupsd -b &
 APCUPSD_PID=$!
 
 # Небольшая пауза, чтобы демон успел стартовать
-bashio::log "Detecting UPS device..."
-
+bashio::log "Waiting for apcupsd to initialize..."
 sleep 5
 
 # Healthcheck
-# Проверяем доступность UPS через apcaccess
+# Проверяем доступность выбранного источника через apcaccess.
+# Сам источник (USB или сеть) выбирается конфигурацией apcupsd.
 
 MAX_RETRIES=5
 RETRY_DELAY=2
 
 success=0
 
-for i in $(seq 1 ${MAX_RETRIES}); do
+bashio::log "Checking ${TARGET_DESCRIPTION}..."
+
+for i in $(seq 1 "${MAX_RETRIES}"); do
     if output="$(apcaccess 2>/dev/null)"; then
 
         # Проверяем наличие ключевых полей
@@ -62,14 +90,24 @@ for i in $(seq 1 ${MAX_RETRIES}); do
         fi
     fi
 
-    bashio::log.yellow "UPS not ready or not connected (attempt ${i}/${MAX_RETRIES})"
+    if [ "${USE_USB}" = "true" ]; then
+        bashio::log.yellow "USB UPS not ready or not detected (attempt ${i}/${MAX_RETRIES})"
+    else
+        bashio::log.yellow "Network UPS server ${NETWORK_HOST}:${NETWORK_PORT} not ready or no UPS data received (attempt ${i}/${MAX_RETRIES})"
+    fi
+
     sleep "${RETRY_DELAY}"
 done
 
 # Если не удалось получить данные — падаем
 if [ "${success}" -ne 1 ]; then
-    bashio::log.red "UPS detected but no data received"
-    bashio::log.red "Device may not be supported or accessible"
+    if [ "${USE_USB}" = "true" ]; then
+        bashio::log.red "Failed to communicate with USB UPS after ${MAX_RETRIES} attempts"
+        bashio::log.red "Check USB connection and UPS compatibility"
+    else
+        bashio::log.red "Failed to communicate with network UPS server ${NETWORK_HOST}:${NETWORK_PORT} after ${MAX_RETRIES} attempts"
+        bashio::log.red "Check server address, port, network connectivity and remote apcupsd configuration"
+    fi
 
     exit 1
 fi

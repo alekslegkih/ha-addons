@@ -3,16 +3,39 @@ configuration:
     name: Shutdown host
     description: >
       If enabled, the system will be safely shut down
-      when the UPS reaches a critical battery level.
+      when the configured UPS shutdown conditions are met.
 
   shutdown_battery_level:
     name: Battery level (%)
     description: >
       Battery charge level at which the system shutdown
-      will be triggered. Leave empty to use apcupsd defaults.
+      will be triggered. Leave empty to use the apcupsd default.
 
   shutdown_runtime:
-    name: Runtime remaining (minutes)
+    name: Remaining runtime (minutes)
     description: >
-      Remaining runtime at which the system shutdown
-      will be triggered. Leave empty to use apcupsd defaults.
+      Remaining battery runtime at which the system shutdown
+      will be triggered. Leave empty to use the apcupsd default.
+
+  use_usb:
+    name: Use local USB UPS
+    description: >
+      If enabled, apcupsd will monitor a UPS connected
+      directly to this host via USB. If disabled, a remote
+      apcupsd server will be used instead.
+
+  network:
+    name: Network connection
+    description: >
+      Connection settings for a remote apcupsd server.
+      Used only when USB mode is disabled.
+    fields:
+      host:
+        name: apcupsd server host
+        description: >
+          IP address or hostname of the server running apcupsd.
+
+      port:
+        name: apcupsd server port
+        description: >
+          TCP port of the apcupsd server. Default: 3551.

@@ -4,24 +4,25 @@
 
 Addon for **Home Assistant** providing an apcupsd-based service for monitoring APC UPS devices.
 
-Runs in the background and integrates with Home Assistant to provide UPS data and perform safe system shutdown.
+Runs in the background and integrates with Home Assistant for monitoring,
+retrieving UPS status data, and performing safe system shutdown.
 
 ## Features
 
-- Supports only APC UPS devices via USB (apcupsd)
-- Performs safe system shutdown on critical battery level
-- Minimal configuration and easy setup
+- Supports APC UPS devices via USB (apcupsd).
+- Supports network connections to apcupsd running on another server.
+- Performs safe system shutdown at critical battery levels.
+- Minimal configuration and easy setup.
 
-> [!NOTE]  
-> The available sensors and diagnostic data may vary depending on the UPS model.  
-> This depends on the capabilities of the device and the data provided by apcupsd.
+> [!NOTE]
+> The available sensors and diagnostic data may vary depending on the UPS model.
+> This depends on the capabilities of the specific device and the data provided by apcupsd.
 
 ## Configuration
 
 ### Shutdown host (`shutdown_host`)
 
-If enabled, the system will be safely shut down  
-when the UPS reaches a critical battery level.
+If enabled, the system will be safely shut down when the UPS reaches a critical battery level.
 
 ### Battery level (`shutdown_battery_level`)
 
@@ -29,25 +30,52 @@ Battery charge percentage at which system shutdown will be triggered.
 
 Example: `10`
 
-### Runtime remaining (`shutdown_runtime`)
+> If not specified, the default value is used.
 
-Remaining runtime (in minutes) at which system shutdown will be triggered.
+### Remaining runtime (`shutdown_runtime`)
+
+Remaining battery runtime (in minutes) at which system shutdown will be triggered.
 
 Example: `5`
 
+> If not specified, the default value is used.
+
+### Use USB (`use_usb`)
+
+Determines how the UPS is connected:
+
+- `true` — connect to a local UPS via USB.
+- `false` — connect to a network apcupsd server.
+
+### Network settings (`network`)
+
+Used when USB is disabled (`use_usb: false`).
+
+- `host` — IP address or hostname of the server running apcupsd.
+- `port` — TCP port of the apcupsd server. Default: `3551`.
+
+> The network server must be accessible at the specified address and port.
+
 ## How it works
 
-The addon uses `apcupsd` to communicate with the UPS via USB.
+Depending on the `use_usb` setting, the connection is established:
 
-- Reads UPS status data
-- Provides data to Home Assistant
-- Initiates safe shutdown when critical conditions are met
+- Directly to the UPS via USB.
+- To a remote apcupsd server over the network.
+
+The addon uses `apcupsd` to communicate with the UPS.
+
+- Retrieves UPS status data.
+- Provides the data to Home Assistant.
+- Initiates safe system shutdown when critical conditions are met.
 
 ## Common issues
 
 ### UPS not detected
 
-- Make sure the UPS is connected via USB  
+- For USB connections, make sure the UPS is connected to the server via USB.
+- For network connections, check the apcupsd server address and port.
+- Make sure the network server is accessible and accepting connections on port `3551` (or the port specified in the settings).
 
 ## License
 

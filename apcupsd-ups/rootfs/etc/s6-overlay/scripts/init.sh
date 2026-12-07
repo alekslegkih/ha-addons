@@ -19,7 +19,6 @@ ADDON_VERSION="$(bashio::app.version)"
 ADDON_NAME="$(bashio::app.name)"
 
 # Логирование
-# Вывод базовой информации о запуске аддона
 bashio::log "============================================="
 bashio::log.blue "=== ${ADDON_NAME} ==="
 bashio::log.blue "=== Version: ${ADDON_VERSION} ==="
@@ -28,8 +27,31 @@ bashio::log.green "Init started at: $(date '+%Y-%m-%d %H:%M:%S')"
 # Проверка конфигурации
 # Чтение и проверка параметров из options/schema
 
-# Параметр shutdown_host просто считываем (валидирован schema)
 shutdown_host="$(bashio::config 'shutdown_host')"
+use_usb="$(bashio::config 'use_usb')"
+
+# Сетевые параметры читаем только в сетевом режиме.
+# Сами настройки в options при USB-режиме не изменяются.
+network_host=""
+network_port=""
+
+if [ "${use_usb}" = "false" ]; then
+    network_host="$(bashio::config 'network.host')"
+    network_port="$(bashio::config 'network.port')"
+
+    if [ -z "${network_host//[[:space:]]/}" ]; then
+        bashio::log.red "Network host is required when use_usb is false"
+        exit 1
+    fi
+
+    # Дополнительная проверка порта на случай некорректной конфигурации.
+    if ! [[ "${network_port}" =~ ^[0-9]+$ ]] \
+        || [ "${network_port}" -lt 1 ] \
+        || [ "${network_port}" -gt 65535 ]; then
+        bashio::log.red "Invalid network port: ${network_port}"
+        exit 1
+    fi
+fi
 
 # Проверка уровня батареи (если задан)
 if bashio::config.has_value 'shutdown_battery_level'; then
@@ -58,7 +80,6 @@ if bashio::config.has_value 'shutdown_runtime'; then
 fi
 
 # Подготовка директорий
-# Создание директорий, необходимых для работы apcupsd
 bashio::log "Preparing runtime directories..."
 
 mkdir -p "${RUNTIME_DIR}"
@@ -68,16 +89,19 @@ chmod 755 "${RUNTIME_DIR}"
 chmod 755 "${LOG_DIR}"
 
 # Генерация runtime конфигурации
-# Сохраняем параметры для использования в longrun сервисе
+# Передаём параметры в longrun-сервис
 bashio::log "Writing runtime configuration..."
 
 cat <<EOF > "${RUNTIME_CONFIG}"
 SHUTDOWN_HOST=${shutdown_host}
+USE_USB=${use_usb}
+NETWORK_HOST=${network_host}
+NETWORK_PORT=${network_port}
 EOF
 
 chmod 600 "${RUNTIME_CONFIG}"
 
-# Генерация конфигурации
+# Генерация конфигурации apcupsd
 # Полная генерация apcupsd.conf без использования старого файла
 bashio::log "Generating apcupsd.conf..."
 
@@ -85,13 +109,24 @@ bashio::log "Generating apcupsd.conf..."
     # Заголовок обязателен (убирает warning apcupsd)
     echo "## apcupsd.conf v1.1 ##"
 
-    # Базовая конфигурация USB UPS
+    # Базовая конфигурация
     cat <<EOF
 UPSNAME apc
+EOF
+
+    if [ "${use_usb}" = "true" ]; then
+        cat <<EOF
 UPSCABLE usb
 UPSTYPE usb
 DEVICE
 EOF
+    else
+        cat <<EOF
+UPSCABLE ether
+UPSTYPE net
+DEVICE ${network_host}:${network_port}
+EOF
+    fi
 
     # Опциональные параметры shutdown
     if bashio::config.has_value 'shutdown_battery_level'; then
@@ -123,6 +158,12 @@ bashio::log.yellow "Default apcupsd event scripts disabled"
 
 bashio::log.green "Configuration generated successfully"
 
+if [ "${use_usb}" = "true" ]; then
+    bashio::log.green "UPS connection mode: USB"
+else
+    bashio::log.green "UPS connection mode: Network (${network_host}:${network_port})"
+fi
+
 if [ "${shutdown_host}" = "true" ]; then
     bashio::log "\033[0;34mShutdown host: \033[0;32menabled\033[0m"
 else
@@ -130,5 +171,4 @@ else
 fi
 
 # Завершение
-# Init завершает работу после подготовки окружения
 bashio::log.green "Init completed successfully"
