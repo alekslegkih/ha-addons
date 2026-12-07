@@ -31,8 +31,3 @@ RUN chmod +x \
     "${S6_USER_BUNDLES}/user-bundles.d/10-apcupsd/finish" \
     "${S6_USER_BUNDLES}/scripts/init.sh" \
     "/etc/apcupsd/doshutdown"
-
-RUN stat -c '%a %A %n' \
-    /etc/s6-overlay/scripts/init.sh \
-    /etc/s6-overlay/user-bundles.d/00-init/up \
-    /etc/s6-overlay/user-bundles.d/10-apcupsd/run
