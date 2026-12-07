@@ -1,1 +1,1 @@
-/etc/s6-overlay/scripts/init.sh
+/usr/bin/with-contenv bashio  /etc/s6-overlay/scripts/init.sh
