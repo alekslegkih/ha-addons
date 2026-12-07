@@ -110,12 +110,8 @@ bashio::log "Generating apcupsd.conf..."
     echo "## apcupsd.conf v1.1 ##"
 
     # Базовая конфигурация
-    # apcupsd одновременно получает данные от UPS и предоставляет локальный NIS.
     cat <<EOF
 UPSNAME apc
-NETSERVER on
-NISIP 0.0.0.0
-NISPORT 3551
 EOF
 
     if [ "${use_usb}" = "true" ]; then
