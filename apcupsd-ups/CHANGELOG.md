@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.1
+
+- Fixed: Explicitly enabled NIS server in Network UPS mode
+
 ## v0.3.0
 
 - Added: Network UPS monitoring mode using apcupsd network protocol
