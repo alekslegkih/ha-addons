@@ -111,6 +111,7 @@ PY
 wait_stable() {
     local name="$1"
     local src="$2"
+    local source_type="${3:-watch}"
     local slug
     local line status detail
     local interval=10
@@ -120,26 +121,32 @@ wait_stable() {
     local last_size=""
     local last_mtime=""
     local stable_checks=0
+    local current_size current_mtime
 
     slug="${name%.tar.gz}"
     slug="${slug%.tar}"
     started=$(now)
 
     while true; do
-        # A queued file can outlive its Supervisor job (for example after an
-        # addon restart). Never poll /jobs/info forever in that situation.
         if [ ! -f "${src}" ]; then
             bashio::log.yellow "  ⏭ Backup file no longer exists: ${name}"
             return 1
         fi
 
-        line="$(query_backup_job "${slug}")"
-        if [ -z "${line}" ]; then
-            status="error"
-            detail="empty response from job query"
+        # Files discovered by the startup scanner are already-existing
+        # backups. Their Supervisor jobs have normally expired, so only
+        # filesystem stability is relevant.
+        if [ "${source_type}" = "initial" ]; then
+            status="stable_check"
         else
-            status="${line%%|*}"
-            detail="${line#*|}"
+            line="$(query_backup_job "${slug}")"
+            if [ -z "${line}" ]; then
+                status="error"
+                detail="empty response from job query"
+            else
+                status="${line%%|*}"
+                detail="${line#*|}"
+            fi
         fi
 
         case "${status}" in
@@ -151,20 +158,21 @@ wait_stable() {
                 return 1
                 ;;
             pending)
-                # A known active job is authoritative; wait for Supervisor.
+                # A known active job is authoritative; do not use the
+                # stability fallback while Supervisor reports it as pending.
                 stable_checks=0
                 last_size=""
                 last_mtime=""
                 ;;
-            notfound|error|*)
-                if [ "${detail}" != "${last_api_error}" ]; then
-                    bashio::log.yellow "  ! Backup job is not available from Supervisor (${status}: ${detail}); checking file stability"
-                    last_api_error="${detail}"
+            notfound|error|stable_check|*)
+                if [ "${source_type}" != "initial" ] &&
+                   [ "${detail:-}" != "${last_api_error}" ]; then
+                    bashio::log.yellow "  ! Backup job is not available from Supervisor (${status}: ${detail:-}); checking file stability"
+                    last_api_error="${detail:-}"
                 fi
 
-                # Fallback for stale queue entries / jobs no longer exposed by
-                # Supervisor: require size and mtime to remain unchanged for
-                # six consecutive checks (60 seconds) before copying.
+                # Require size and mtime to remain unchanged for six
+                # consecutive 10-second checks (60 seconds total).
                 current_size=$(stat -c %s "${src}" 2>/dev/null || echo "")
                 current_mtime=$(stat -c %Y "${src}" 2>/dev/null || echo "")
                 if [ -n "${current_size}" ] && [ -n "${current_mtime}" ] &&
@@ -178,7 +186,11 @@ wait_stable() {
                 last_mtime="${current_mtime}"
 
                 if [ "${stable_checks}" -ge 6 ]; then
-                    bashio::log.yellow "  ! Supervisor job not found; file remained unchanged for 60 seconds, proceeding with copy"
+                    if [ "${source_type}" = "initial" ]; then
+                        bashio::log "  • Existing backup stable for 60 seconds"
+                    else
+                        bashio::log.yellow "  ! Supervisor job not found; file remained unchanged for 60 seconds, proceeding with copy"
+                    fi
                     return 0
                 fi
                 ;;
@@ -232,6 +244,7 @@ check_free_space() {
 copy_one() {
 
     local src="$1"
+    local source_type="${2:-watch}"
     local name tmp size size_mb
     local wait_start wait_end wait_sec
     local copy_start copy_end copy_sec speed
@@ -240,17 +253,33 @@ copy_one() {
     name="$(basename "$src")"
     tmp="${TARGET_PATH}/.${name}.tmp"
 
-    bashio::log "New backup detected:  $(date '+%Y-%m-%d %H:%M:%S')"
+    # A scanner/watcher race can enqueue the same file twice. The final
+    # destination is only created after a successful copy, so it is safe
+    # to skip an already-present destination.
+    if [ -f "${TARGET_PATH}/${name}" ]; then
+        bashio::log "  ⏭ Already copied, skipping: ${name}"
+        return 0
+    fi
+
+    if [ "${source_type}" = "initial" ]; then
+        bashio::log "Existing backup queued: ${name}"
+    else
+        bashio::log "New backup detected:  $(date '+%Y-%m-%d %H:%M:%S')"
+    fi
     bashio::log "Backup file: ${name}"
 
     # -------------------------
     # backup job completion
     # -------------------------
 
-    bashio::log "  • Waiting for backup job to finish..."
+    if [ "${source_type}" = "initial" ]; then
+        bashio::log "  • Waiting for existing backup file to become stable..."
+    else
+        bashio::log "  • Waiting for backup job to finish..."
+    fi
 
     wait_start=$(now)
-    if ! wait_stable "$name" "$src"; then
+    if ! wait_stable "$name" "$src" "$source_type"; then
         wait_end=$(now)
         wait_sec=$((wait_end - wait_start))
         bashio::log.red "  ✗ Backup job did not finish successfully (${wait_sec}s) — skipping copy"
@@ -328,9 +357,9 @@ copy_one() {
 # ---------------------------------------------------------
 
 while true; do
-    file=$(queue_peek || true)
+    queue_entry=$(queue_peek || true)
 
-    if [ -z "${file:-}" ]; then
+    if [ -z "${queue_entry:-}" ]; then
         if [ -s "${QUEUE_FILE}" ]; then
             queue_drop_first
             continue
@@ -340,7 +369,21 @@ while true; do
         continue
     fi
 
-    copy_one "$file"
+    # Queue format: "initial<TAB>/path/to/file" or "watch<TAB>/path".
+    # Legacy path-only entries are treated as watcher events for safety.
+    queue_type=""
+    file=""
+    IFS=$'\t' read -r queue_type file <<< "${queue_entry}"
+    if [ -z "${file}" ]; then
+        file="${queue_type}"
+        queue_type="watch"
+    fi
+    case "${queue_type}" in
+        initial|watch) ;;
+        *) queue_type="watch" ;;
+    esac
+
+    copy_one "$file" "$queue_type"
     rc=$?
 
     case "${rc}" in

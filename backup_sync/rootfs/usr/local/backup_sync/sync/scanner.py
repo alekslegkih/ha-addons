@@ -96,7 +96,7 @@ def main():
                 log_debug(f"skip existing: {b.name}")
                 continue
 
-            q.write(str(b) + "\n")
+            q.write("initial\t" + str(b) + "\n")
             queued += 1
             log_debug(f"queued: {b.name}")
 

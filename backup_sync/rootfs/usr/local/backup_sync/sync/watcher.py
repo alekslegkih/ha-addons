@@ -62,7 +62,7 @@ class BackupHandler(FileSystemEventHandler):
 
         try:
             with QUEUE_FILE.open("a") as q:
-                q.write(str(path) + "\n")
+                q.write("watch\t" + str(path) + "\n")
 
             log_debug(f"queued: {path.name}")
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- Changed: Separate startup-scan backups from new watcher events in the copy queue.
+- Changed: Skip Supervisor API polling for existing backups and wait for file stability instead.
+- Changed: Avoid duplicate copies when scanner and watcher enqueue the same backup.
+
 ## v0.7.1
 
 - Fixed: Check for the existence of a file backup.
