@@ -2,7 +2,6 @@
 
 ## v0.7.3
 
-
 - Changed: Existing backups are copied immediately, provided that at least 2 minutes have elapsed since they were last modified.
 - Changed: Retain the 60-second stability check for recently modified startup-scan files.
 
