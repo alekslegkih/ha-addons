@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.7.2
+## 0.7.3
+
+- Changed: Copy existing startup-scan backups immediately when their filesystem modification time is at least 2 minutes old.
+- Changed: Retain the 60-second stability check for recently modified startup-scan files.
+
+## v0.7.2
 
 - Changed: Separate startup-scan backups from new watcher events in the copy queue.
 - Changed: Skip Supervisor API polling for existing backups and wait for file stability instead.

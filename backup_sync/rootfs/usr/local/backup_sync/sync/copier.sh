@@ -133,11 +133,11 @@ wait_stable() {
             return 1
         fi
 
-        # Files discovered by the startup scanner are already-existing
-        # backups. Their Supervisor jobs have normally expired, so only
-        # filesystem stability is relevant.
+        # Startup-scan files are not associated with a live Supervisor job.
+        # Watcher files are checked against Supervisor first.
         if [ "${source_type}" = "initial" ]; then
             status="stable_check"
+            detail=""
         else
             line="$(query_backup_job "${slug}")"
             if [ -z "${line}" ]; then
@@ -158,26 +158,26 @@ wait_stable() {
                 return 1
                 ;;
             pending)
-                # A known active job is authoritative; do not use the
-                # stability fallback while Supervisor reports it as pending.
+                # Supervisor confirms that backup creation is still active.
                 stable_checks=0
                 last_size=""
                 last_mtime=""
                 ;;
-            notfound|error|stable_check|*)
+            notfound|stable_check)
                 if [ "${source_type}" != "initial" ] &&
-                   [ "${detail:-}" != "${last_api_error}" ]; then
-                    bashio::log.yellow "  ! Backup job is not available from Supervisor (${status}: ${detail:-}); checking file stability"
-                    last_api_error="${detail:-}"
+                   [ "${detail}" != "${last_api_error}" ]; then
+                    bashio::log.yellow "  ! Backup job not found in Supervisor; checking file stability"
+                    last_api_error="${detail}"
                 fi
 
-                # Require size and mtime to remain unchanged for six
-                # consecutive 10-second checks (60 seconds total).
                 current_size=$(stat -c %s "${src}" 2>/dev/null || echo "")
                 current_mtime=$(stat -c %Y "${src}" 2>/dev/null || echo "")
-                if [ -n "${current_size}" ] && [ -n "${current_mtime}" ] &&
-                   [ "${current_size}" = "${last_size}" ] &&
-                   [ "${current_mtime}" = "${last_mtime}" ]; then
+                if [ -z "${current_size}" ] || [ -z "${current_mtime}" ]; then
+                    stable_checks=0
+                    last_size=""
+                    last_mtime=""
+                elif [ "${current_size}" = "${last_size}" ] &&
+                     [ "${current_mtime}" = "${last_mtime}" ]; then
                     stable_checks=$((stable_checks + 1))
                 else
                     stable_checks=0
@@ -185,14 +185,27 @@ wait_stable() {
                 last_size="${current_size}"
                 last_mtime="${current_mtime}"
 
-                if [ "${stable_checks}" -ge 6 ]; then
+                # One unchanged interval means the file has been stable for
+                # 10 seconds. Do not add an arbitrary 60-second delay.
+                if [ "${stable_checks}" -ge 1 ]; then
                     if [ "${source_type}" = "initial" ]; then
-                        bashio::log "  • Existing backup stable for 60 seconds"
+                        bashio::log "  • Existing backup stable for 10 seconds"
                     else
-                        bashio::log.yellow "  ! Supervisor job not found; file remained unchanged for 60 seconds, proceeding with copy"
+                        bashio::log "  • Supervisor job not found; file stable for 10 seconds, proceeding with copy"
                     fi
                     return 0
                 fi
+                ;;
+            error|*)
+                # An API error is not proof that no job exists. Retry instead
+                # of treating an unavailable API as a completed backup.
+                if [ "${detail:-${status}}" != "${last_api_error}" ]; then
+                    bashio::log.yellow "  ! Cannot verify backup job with Supervisor (${status}: ${detail:-}); retrying"
+                    last_api_error="${detail:-${status}}"
+                fi
+                stable_checks=0
+                last_size=""
+                last_mtime=""
                 ;;
         esac
 
@@ -301,7 +314,11 @@ copy_one() {
 
     SPACE_WARNED=0
 
-    bashio::log "  • Backup job finished (${wait_sec}s)"
+    if [ "${source_type}" = "initial" ]; then
+        bashio::log "  • Existing backup ready (${wait_sec}s)"
+    else
+        bashio::log "  • Backup job finished (${wait_sec}s)"
+    fi
     emit copy_service "{\"reason\":\"copy_started\",\"filename\":\"${name}\",\"size_bytes\":${size}}"
 
     # -------------------------
