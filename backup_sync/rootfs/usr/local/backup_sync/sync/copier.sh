@@ -110,18 +110,30 @@ PY
 
 wait_stable() {
     local name="$1"
+    local src="$2"
     local slug
     local line status detail
     local interval=10
+    local max_wait=1800
+    local started now_elapsed
     local last_api_error="__none__"
-    local notfound_logged=0
+    local last_size=""
+    local last_mtime=""
+    local stable_checks=0
 
     slug="${name%.tar.gz}"
     slug="${slug%.tar}"
+    started=$(now)
 
     while true; do
-        line="$(query_backup_job "${slug}")"
+        # A queued file can outlive its Supervisor job (for example after an
+        # addon restart). Never poll /jobs/info forever in that situation.
+        if [ ! -f "${src}" ]; then
+            bashio::log.yellow "  ⏭ Backup file no longer exists: ${name}"
+            return 1
+        fi
 
+        line="$(query_backup_job "${slug}")"
         if [ -z "${line}" ]; then
             status="error"
             detail="empty response from job query"
@@ -139,19 +151,48 @@ wait_stable() {
                 return 1
                 ;;
             pending)
+                # A known active job is authoritative; wait for Supervisor.
+                stable_checks=0
+                last_size=""
+                last_mtime=""
                 ;;
-            *)
+            notfound|error|*)
                 if [ "${detail}" != "${last_api_error}" ]; then
-                    bashio::log.red "  ✗ Cannot query backup job API: ${detail}"
+                    bashio::log.yellow "  ! Backup job is not available from Supervisor (${status}: ${detail}); checking file stability"
                     last_api_error="${detail}"
+                fi
+
+                # Fallback for stale queue entries / jobs no longer exposed by
+                # Supervisor: require size and mtime to remain unchanged for
+                # six consecutive checks (60 seconds) before copying.
+                current_size=$(stat -c %s "${src}" 2>/dev/null || echo "")
+                current_mtime=$(stat -c %Y "${src}" 2>/dev/null || echo "")
+                if [ -n "${current_size}" ] && [ -n "${current_mtime}" ] &&
+                   [ "${current_size}" = "${last_size}" ] &&
+                   [ "${current_mtime}" = "${last_mtime}" ]; then
+                    stable_checks=$((stable_checks + 1))
+                else
+                    stable_checks=0
+                fi
+                last_size="${current_size}"
+                last_mtime="${current_mtime}"
+
+                if [ "${stable_checks}" -ge 6 ]; then
+                    bashio::log.yellow "  ! Supervisor job not found; file remained unchanged for 60 seconds, proceeding with copy"
+                    return 0
                 fi
                 ;;
         esac
 
+        now_elapsed=$(($(now) - started))
+        if [ "${now_elapsed}" -ge "${max_wait}" ]; then
+            bashio::log.red "  ✗ Timed out waiting for backup job: ${name} (${max_wait}s)"
+            return 1
+        fi
+
         sleep "${interval}"
     done
 }
-
 cleanup_old() {
     [ "${MAX_COPIES}" -le 0 ] && return 0
 
@@ -209,7 +250,7 @@ copy_one() {
     bashio::log "  • Waiting for backup job to finish..."
 
     wait_start=$(now)
-    if ! wait_stable "$name"; then
+    if ! wait_stable "$name" "$src"; then
         wait_end=$(now)
         wait_sec=$((wait_end - wait_start))
         bashio::log.red "  ✗ Backup job did not finish successfully (${wait_sec}s) — skipping copy"

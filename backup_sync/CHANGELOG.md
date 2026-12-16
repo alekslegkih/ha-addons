@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1
+
+- Fixed: Check for the existence of a file backup.
+
 ## v0.7.0
 
 - Changed: Updated base image to 21.1.0.
