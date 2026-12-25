@@ -1,4 +1,6 @@
 #!/usr/bin/with-contenv sh
 
+# Переходим в каталог приложения, где находится worker.py.
 cd /app
+# Запускаем основной процесс приложения; exec заменяет shell-процесс Python-процессом.
 exec python3 worker.py
