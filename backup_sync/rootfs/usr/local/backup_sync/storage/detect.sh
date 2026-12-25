@@ -1,7 +1,5 @@
 #!/command/with-contenv bashio
-# Скрипт выполняется в окружении Home Assistant add-on.
 # shellcheck shell=bash
-# Указываем ShellCheck, что используется синтаксис Bash.
 
 # Включаем строгий режим:
 # -e          — остановка при ошибке команды с учётом правил Bash;
