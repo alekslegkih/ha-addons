@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.3
+
+- Fix: Prevent losing Telegram updates when a handler fails.
+- Update: Documentation
+
 ## v0.4.2
 
 - Improve: Excluded the Jellyfin "Collections" library from the Telegram library selection keyboard.
