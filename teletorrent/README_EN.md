@@ -33,8 +33,9 @@ Runs in the background and automatically processes incoming messages from author
 - TeleTorrent generates a Home Assistant event with the processing result and, when applicable, the selected
   library information.
 
-TeleTorrent does not monitor torrent downloads or manage them after submission. Transmission handles the download
-after the torrent has been successfully submitted.
+> [!TIP]
+> TeleTorrent does not monitor torrent downloads or manage them after submission.
+> After a torrent has been successfully submitted, Transmission handles the download.
 
 ## Configuration
 
@@ -63,20 +64,39 @@ Transmission is required for the add-on to work.
 - **port** — RPC port (default: `9091`).
 - **username / password** — credentials, if Transmission authentication is enabled.
 
-On startup, TeleTorrent checks Transmission availability via RPC. If the connection or authentication check fails,
-the add-on startup is aborted.
+> [!WARNING]
+> On startup, TeleTorrent checks Transmission availability via RPC.
+> If the connection or authentication check fails, the add-on startup is aborted.
 
 ### Jellyfin (optional)
+
+Jellyfin integration is optional and is not required for TeleTorrent to work.
+
+> [!TIP]
+> If you have Jellyfin installed and want downloaded files to be automatically sorted into the corresponding media
+> library folders, enable the integration.
 
 - **enabled** — enable or disable Jellyfin integration.
 - **host** — IP address or service name of Jellyfin.
 - **port** — Jellyfin port (default: `8096`).
 - **api_key** — Jellyfin API key.
 
-If `enabled: false`, TeleTorrent runs without Jellyfin and sends torrents directly to Transmission.
+> [!WARNING]
+> If Jellyfin integration is enabled, TeleTorrent checks the availability of the Jellyfin API on startup.
+> In this mode, valid `host` and `api_key` values must be provided.
+> If Jellyfin is unavailable or the API check fails, the add-on will not start.
 
-If `enabled: true`, TeleTorrent checks the Jellyfin API on startup. A valid `host` and `api_key` must be
-configured. If Jellyfin is unavailable or the API check fails, the add-on startup is aborted.
+After you send a torrent file or magnet link, TeleTorrent displays a list of media libraries to choose from.
+Once a library is selected, the torrent is assigned a Transmission label in the format `jf_<ItemId>`.
+
+These labels can be used by a sorting script when copying files into library folders. TeleTorrent only retrieves the
+media library IDs and assigns the label; file sorting is performed by a separate script.
+
+The following example script can be used to automatically sort downloaded files into folders:
+
+[Example sorting script](https://github.com/alekslegkih/ha-addons/blob/main/teletorrent/examples/sort-hook.sh)
+
+At startup, the add-on logs the list of media libraries and their corresponding `jf_<ItemId>` labels.
 
 ## Common issues
 
