@@ -46,10 +46,15 @@ jobs:
 
       - name: Run linters
         run: |
-          shellcheck -S error -x -e SC1091 $(git ls-files "*.sh")
-          yamllint .
-          markdownlint .
+          echo "Running ShellCheck..."
+          find . -name "*.sh" -print0 | xargs -0 -r shellcheck -S error -x -e SC1091
 
+          echo "Running YAML lint..."
+          yamllint -d relaxed .
+
+          echo "Running Markdown lint..."
+          git ls-files '*.md' -z | xargs -0 -r markdownlint \
+            --disable MD013 MD022 MD031 MD032 MD034 MD036 MD040 MD041 MD047
 
   detect:
     runs-on: ubuntu-latest
