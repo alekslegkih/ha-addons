@@ -92,14 +92,18 @@ def init(config):
         libraries = list_libraries()
 
         if libraries:
-            logger.log("Jellyfin: найдены следующие коллекции:")
+            name_width = max(len("Название"), *(len(lib.get("name", "")) for lib in libraries))
+
+            logger.log("Jellyfin: список медиатек:")
+            logger.log(f"{'Название':<{name_width}} | Transmission label")
+            logger.log("-" * (name_width + 23))
 
             for library in libraries:
                 name = library.get("name")
                 item_id = library.get("item_id")
 
                 if name and item_id:
-                    logger.log(f"{name} | jf_{item_id}")
+                    logger.log(f"{name:<{name_width}} | jf_{item_id}")
         else:
             logger.log("Jellyfin: метки коллекций не найдены")
 

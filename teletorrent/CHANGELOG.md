@@ -1,95 +1,104 @@
-# Changelog
+# История изменений (Changelog)
+
+## v0.4.5
+
+- Изменено: способ вывода медиатеки.
 
 ## v0.4.4
 
-- Fix: minor fixes.
+- Исправлено: незначительные ошибки.
+- Добавлено: метки библиотек теперь выводятся в лог при старте.
+
 
 ## v0.4.3
 
-- Fix: Prevent losing Telegram updates when a handler fails.
-- Change: Updated base image from Python 3.13 / Alpine 3.23 to Python 3.14 / Alpine 3.24.
-- Update: Documentation
+- Исправлено: предотвращена потеря обновлений Telegram в случае ошибки при обработке запроса обработчиком.
+- Изменено: базовый образ обновлён с Python 3.13 / Alpine 3.23 до Python 3.14 / Alpine 3.24.
+- Обновлено: документация.
 
 ## v0.4.2
 
-- Improve: Excluded the Jellyfin "Collections" library from the Telegram library selection keyboard.
-- Improve: Automatically remove the inline keyboard after a Jellyfin media library is selected.
+- Улучшено: библиотека «Collections» в Jellyfin исключена из списка доступных медиатек при выборе через клавиатуру Telegram.
+- Улучшено: после выбора медиатеки Jellyfin встроенная клавиатура Telegram автоматически удаляется.
 
 ## v0.4.1
 
-- Improve: Exit with a clear error message when Jellyfin is enabled but not configured or its API is unavailable.
+- Улучшено: при включённой, но не настроенной интеграции с Jellyfin, а также при недоступности его API
+приложение завершает работу с понятным сообщением об ошибке.
 
 ## v0.4.0
 
-- Change: Updated base image from Python 3.13 / Alpine 3.23 to Python 3.13 / Alpine 3.24.
-- Add: Optional Jellyfin integration with media library selection in Telegram.
-- Add: Transmission labels based on the selected Jellyfin library `ItemId` (`jf_<ItemId>`).
-- Add: Direct `.torrent` file transfer to Transmission via RPC.
-- Add: Jellyfin-disabled mode for sending torrents directly to Transmission without a label.
-- Improve: Validate Transmission RPC availability during startup.
-- Improve: Validate Jellyfin API availability during startup when the integration is enabled.
-- Change: Removed the obsolete watch-folder workflow.
-- Update: Documentation for the new workflow and configuration options.
+- Изменено: базовый образ обновлён с Python 3.13 / Alpine 3.23 до Python 3.13 / Alpine 3.24.
+- Добавлено: необязательная интеграция с Jellyfin, позволяющая выбирать медиатеку через Telegram.
+- Добавлено: автоматическое присвоение меток Transmission на основе `ItemId` выбранной медиатеки Jellyfin (`jf_<ItemId>`).
+- Добавлено: прямая передача файлов `.torrent` в Transmission через RPC.
+- Добавлено: режим работы с отключённой интеграцией Jellyfin, позволяющий отправлять торренты напрямую в
+Transmission без присвоения меток.
+- Улучшено: проверка доступности RPC Transmission при запуске приложения.
+- Улучшено: проверка доступности API Jellyfin при запуске приложения, если интеграция включена.
+- Изменено: удалён устаревший механизм отслеживания папки (watch-folder).
+- Обновлено: документация с описанием нового рабочего процесса и параметров конфигурации.
 
 ## v0.3.7
 
-- Changed: Replaced the legacy addon_config mapping type with app_config.
+- Изменено: устаревший тип сопоставления `addon_config` заменён на `app_config`.
 
 ## v0.3.6
 
-- Improve: Telegram reconnect handling without exiting after repeated errors.
+- Улучшено: обработка переподключений к Telegram. Приложение больше не завершает работу после нескольких
+последовательных ошибок.
 
 ## v0.3.5
 
-- Improve: Telegram reconnect handling
-- Change: Updated base image to Python 3.14 / Alpine 3.23
+- Улучшено: механизм переподключения к Telegram.
+- Изменено: базовый образ обновлён до Python 3.14 / Alpine 3.23.
 
 ## v0.3.4
 
-- Fix: minor fixes.
+- Исправлено: незначительные ошибки.
 
 ## v0.3.3
 
-- Modification: launch S6
+- Изменено: запуск S6.
 
 ## v0.3.2
 
-- Fix: minor fixes
+- Исправлено: незначительные ошибки.
 
 ## v0.3.1
 
-- Add: Logging of added torrents (name, status)
+- Добавлено: логирование добавленных торрентов с указанием их названий и статусов.
 
 ## v0.3.0
 
-- Refactor: Full project restructuring
-- Refactor: Split project into modules (core, telegram, transmission, etc.)
-- Change: Switched to s6 envdir for environment handling
-- Change: Removed dependency on PYTHONPATH hacks
-- Improve: Stable initialization flow (s6 + bashio + Python)
-- Improve: Simplified configuration pipeline
+- Рефакторинг: полностью переработана структура проекта.
+- Рефакторинг: проект разделён на отдельные модули (core, telegram, transmission и другие).
+- Изменено: для работы с переменными окружения используется `s6-envdir`.
+- Изменено: устранена зависимость от нестандартных решений с использованием `PYTHONPATH`.
+- Улучшено: обеспечен стабильный процесс инициализации приложения с использованием S6.
+- Улучшено: упрощён процесс настройки конфигурации.
 
 ## v0.2.1
 
-Modification: Changed the method of downloading torrent files from a folder on RPC.
+- Изменено: способ загрузки торрент-файлов через RPC — вместо папки используется прямой механизм передачи.
 
 ## v0.2.0
 
-- Fix: telegram bot spam error critical
+- Исправлено: устранена критическая ошибка, вызывавшая спам сообщениями об ошибках в Telegram-боте.
 
 ## v0.1.20
 
-- Fix: Correcting variable names
-- Fix: Checking the type of a user variable
+- Исправлено: исправлены имена переменных.
+- Исправлено: добавлена проверка типа пользовательской переменной.
 
 ## v0.1.15
 
-- Add: documentation
+- Добавлено: документация.
 
 ## v0.1.0
 
-- Add: proxy support
+- Добавлено: поддержка прокси-сервера.
 
 ## v0.0.1
 
-- Add: initial alpha release
+- Добавлено: первая альфа-версия.
