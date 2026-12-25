@@ -3,11 +3,7 @@
 ## v0.4.3
 
 - Fix: Prevent losing Telegram updates when a handler fails.
-<<<<<<< Updated upstream
 - Change: Updated base image from Python 3.13 / Alpine 3.23 to Python 3.14 / Alpine 3.24.
-=======
-- Change: Updated base image from Python 3.13 / Alpine 3.23 to Python 3.13 / Alpine 3.24.
->>>>>>> Stashed changes
 - Update: Documentation
 
 ## v0.4.2
