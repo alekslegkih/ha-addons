@@ -94,7 +94,7 @@ media library IDs and assigns the label; file sorting is performed by a separate
 
 The following example script can be used to automatically sort downloaded files into folders:
 
-[Example sorting script](https://github.com/alekslegkih/ha-addons/blob/main/teletorrent/examples/sort-hook.sh)
+[Example sorting script](https://github.com/alekslegkih/ha-addons/blob/recovery/teletorrent/examples/sort-hook.sh)
 
 At startup, the add-on logs the list of media libraries and their corresponding `jf_<ItemId>` labels.
 

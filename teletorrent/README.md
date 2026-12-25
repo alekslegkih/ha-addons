@@ -92,7 +92,7 @@ Transmission обязателен для работы аддона.
 TeleTorrent только получает идентификаторы медиатек и назначает метку, а сортировку файлов выполняет отдельный скрипт.
 
 Можно использовать следующий пример скрипта для автоматической сортировки загруженных файлов по каталогам:  
-[Пример скрипта] (https://github.com/alekslegkih/ha-addons/blob/main/teletorrent/examples/sort-hook.sh)
+[Пример скрипта] (https://github.com/alekslegkih/ha-addons/blob/recovery/teletorrent/examples/sort-hook.sh)
 
 Список медиатек и соответствующие им метки `jf_ItemId` аддон выводит в лог при запуске.
 
