@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.4
+
+- Fix: minor fixes.
+
 ## v0.4.3
 
 - Fix: Prevent losing Telegram updates when a handler fails.
@@ -42,7 +46,7 @@
 
 ## v0.3.4
 
-- Fix: minor fixes
+- Fix: minor fixes.
 
 ## v0.3.3
 
